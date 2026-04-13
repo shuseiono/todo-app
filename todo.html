@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo App</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 40px 16px;
+    }
+
+    .container {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 480px;
+      padding: 32px;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin-bottom: 24px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .input-row input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .input-row input:focus {
+      border-color: #6c63ff;
+    }
+
+    .input-row button {
+      padding: 12px 20px;
+      background: #6c63ff;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .input-row button:hover {
+      background: #574fd6;
+    }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filters button {
+      padding: 6px 14px;
+      border: 2px solid #e0e0e0;
+      border-radius: 20px;
+      background: transparent;
+      font-size: 13px;
+      cursor: pointer;
+      color: #666;
+      transition: all 0.2s;
+    }
+
+    .filters button.active {
+      border-color: #6c63ff;
+      background: #6c63ff;
+      color: #fff;
+    }
+
+    ul {
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid #f0f0f0;
+      animation: fadeIn 0.2s ease;
+    }
+
+    li:last-child {
+      border-bottom: none;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    li input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: #6c63ff;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    li span {
+      flex: 1;
+      font-size: 15px;
+      color: #333;
+      transition: all 0.2s;
+    }
+
+    li.done span {
+      text-decoration: line-through;
+      color: #aaa;
+    }
+
+    li .delete-btn {
+      background: none;
+      border: none;
+      color: #ccc;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    li .delete-btn:hover {
+      color: #ff5757;
+      background: #fff0f0;
+    }
+
+    .empty {
+      text-align: center;
+      color: #bbb;
+      font-size: 14px;
+      padding: 32px 0;
+    }
+
+    .footer {
+      margin-top: 16px;
+      font-size: 13px;
+      color: #aaa;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      color: #aaa;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .clear-btn:hover {
+      color: #ff5757;
+    }
+
+    .loading {
+      text-align: center;
+      color: #bbb;
+      font-size: 14px;
+      padding: 32px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📝 Todo</h1>
+    <div class="input-row">
+      <input type="text" id="todoInput" placeholder="やることを入力..." />
+      <button onclick="addTodo()">追加</button>
+    </div>
+    <div class="filters">
+      <button class="active" onclick="setFilter('all', this)">すべて</button>
+      <button onclick="setFilter('active', this)">未完了</button>
+      <button onclick="setFilter('done', this)">完了済み</button>
+    </div>
+    <div class="loading" id="loadingMsg">読み込み中...</div>
+    <ul id="todoList"></ul>
+    <div class="empty" id="emptyMsg" style="display:none">タスクがありません</div>
+    <div class="footer">
+      <span id="countMsg"></span>
+      <button class="clear-btn" onclick="clearDone()">完了済みを削除</button>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://pdjbqppwtggknlmdsctz.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBkamJxcHB3dGdna25sbWRzY3R6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwNTg1ODMsImV4cCI6MjA5MTYzNDU4M30.QekiIVRLq6dstUCBkulY6wJVDt-1oPVC7wPfyG18UUs';
+
+    const { createClient } = supabase;
+    const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let todos = [];
+    let currentFilter = 'all';
+
+    const input = document.getElementById('todoInput');
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
+
+    async function loadTodos() {
+      const { data, error } = await db.from('todos').select('*').order('created_at', { ascending: true });
+      if (error) { console.error(error); return; }
+      todos = data;
+      document.getElementById('loadingMsg').style.display = 'none';
+      render();
+    }
+
+    async function addTodo() {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      const { data, error } = await db.from('todos').insert({ text, done: false }).select().single();
+      if (error) { console.error(error); return; }
+      todos.push(data);
+      render();
+    }
+
+    async function toggleTodo(id, done) {
+      const { error } = await db.from('todos').update({ done: !done }).eq('id', id);
+      if (error) { console.error(error); return; }
+      todos = todos.map(t => t.id === id ? { ...t, done: !done } : t);
+      render();
+    }
+
+    async function deleteTodo(id) {
+      const { error } = await db.from('todos').delete().eq('id', id);
+      if (error) { console.error(error); return; }
+      todos = todos.filter(t => t.id !== id);
+      render();
+    }
+
+    async function clearDone() {
+      const doneIds = todos.filter(t => t.done).map(t => t.id);
+      if (doneIds.length === 0) return;
+      const { error } = await db.from('todos').delete().in('id', doneIds);
+      if (error) { console.error(error); return; }
+      todos = todos.filter(t => !t.done);
+      render();
+    }
+
+    function setFilter(filter, btn) {
+      currentFilter = filter;
+      document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById('todoList');
+      const emptyMsg = document.getElementById('emptyMsg');
+      const countMsg = document.getElementById('countMsg');
+
+      const filtered = todos.filter(t => {
+        if (currentFilter === 'active') return !t.done;
+        if (currentFilter === 'done') return t.done;
+        return true;
+      });
+
+      list.innerHTML = '';
+      if (filtered.length === 0) {
+        emptyMsg.style.display = 'block';
+      } else {
+        emptyMsg.style.display = 'none';
+        filtered.forEach(t => {
+          const li = document.createElement('li');
+          if (t.done) li.classList.add('done');
+          li.innerHTML = `
+            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTodo(${t.id}, ${t.done})">
+            <span>${escapeHtml(t.text)}</span>
+            <button class="delete-btn" onclick="deleteTodo(${t.id})">✕</button>
+          `;
+          list.appendChild(li);
+        });
+      }
+
+      const remaining = todos.filter(t => !t.done).length;
+      countMsg.textContent = `残り ${remaining} 件`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    loadTodos();
+  </script>
+</body>
+</html>
